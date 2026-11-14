@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 TRON - AI-Powered Fiber Optic ISP Customer Support Agent
+with OTP Authentication via otp_system.py
 """
 
 import streamlit as st
@@ -36,6 +37,7 @@ from minitron_lookup import (
     onu_traffic,
     onu_traffic_stream
 )
+from otp_system import generate_and_send_otp, verify_otp
 
 # -----------------------------------------------------------------------------
 # 3. Page config
@@ -111,6 +113,9 @@ PLANS = load_plans()
 # -----------------------------------------------------------------------------
 # 6. Session state
 # -----------------------------------------------------------------------------
+if "authenticated" not in st.session_state: st.session_state.authenticated = False
+if "otp_sent" not in st.session_state: st.session_state.otp_sent = False
+if "otp_email" not in st.session_state: st.session_state.otp_email = ""
 if "setup_complete" not in st.session_state: st.session_state.setup_complete = False
 if "messages" not in st.session_state: st.session_state.messages = []
 if "username" not in st.session_state: st.session_state.username = ""
@@ -131,11 +136,10 @@ if "traffic_live_last_fetch" not in st.session_state: st.session_state.traffic_l
 if "traffic_live_count" not in st.session_state: st.session_state.traffic_live_count = 0
 
 # -----------------------------------------------------------------------------
-# 7. Cached initial report - called ONCE
+# 7. Cached initial report
 # -----------------------------------------------------------------------------
 @st.cache_data(ttl=3600)
 def get_cached_report(username):
-    """Fetch initial report. Cached by Streamlit - runs ONCE per username."""
     logger.info(f"FETCHING REPORT - {username}")
     return initial_report(username)
 
@@ -182,9 +186,6 @@ def change_wifi(ssid=None, password=None):
     try: return onu_change_wifi(st.session_state.formatted_username, ssid, password)
     except Exception as e: return {"success": False, "error": str(e)}
 
-# -----------------------------------------------------------------------------
-# 9. Response formatting
-# -----------------------------------------------------------------------------
 def format_result(func_name, result):
     if isinstance(result, str): return f"Result: {result}"
     if not isinstance(result, dict): return str(result)
@@ -218,21 +219,70 @@ def format_result(func_name, result):
     return f"Result: {json.dumps(result, default=str)}"
 
 # -----------------------------------------------------------------------------
-# 10. Setup
+# 9. AUTHENTICATION SCREEN
 # -----------------------------------------------------------------------------
-if not st.session_state.setup_complete:
+if not st.session_state.authenticated:
+    
+    st.markdown("### 🔐 TRON Authentication")
+    
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
-        username = st.text_input("", max_chars=40, key="user_input", placeholder="Enter username...", label_visibility="collapsed")
+        email_input = st.text_input("Email Address", placeholder="you@example.com", key="auth_email")
+        
+        col_a, col_b = st.columns(2)
+        with col_a:
+            if st.button("📧 Send OTP", type="primary", use_container_width=True):
+                if email_input.strip():
+                    result = generate_and_send_otp(email_input)
+                    if result.get("success"):
+                        st.session_state.otp_sent = True
+                        st.session_state.otp_email = email_input.strip()
+                        st.success(f"✅ {result['message']}")
+                        st.rerun()
+                    else:
+                        st.error(f"❌ {result.get('error', 'Failed')}")
+                else:
+                    st.warning("Enter your email")
+        
+        if st.session_state.otp_sent:
+            otp_input = st.text_input("Enter 6-digit OTP", max_chars=6, placeholder="000000", key="otp_input")
+            
+            if st.button("✅ Verify & Continue", type="primary", use_container_width=True):
+                if otp_input.strip():
+                    result = verify_otp(st.session_state.otp_email, otp_input)
+                    if result.get("success"):
+                        st.session_state.authenticated = True
+                        logger.info(f"AUTH SUCCESS - {st.session_state.otp_email}")
+                        st.success("✅ Authentication successful!")
+                        st.rerun()
+                    else:
+                        st.error(f"❌ {result.get('error', 'Invalid OTP')}")
+                else:
+                    st.warning("Enter the OTP code")
+        
+        with col_b:
+            if st.button("🔄 Reset", use_container_width=True):
+                st.session_state.otp_sent = False
+                st.session_state.otp_email = ""
+                st.rerun()
+    
+    st.stop()
+
+# -----------------------------------------------------------------------------
+# 10. USERNAME SETUP
+# -----------------------------------------------------------------------------
+if not st.session_state.setup_complete:
+    st.markdown("### 👤 Customer Lookup")
+    col1, col2, col3 = st.columns([1, 2, 1])
+    with col2:
+        username = st.text_input("", max_chars=40, key="user_input", placeholder="Enter customer username...", label_visibility="collapsed")
         
         if st.button("⚡ Initialize", type="primary", use_container_width=True):
             if username.strip():
                 st.session_state.username = username.strip()
                 st.session_state.formatted_username = format_username(username)
                 
-                # ONE CALL
                 report = get_cached_report(st.session_state.formatted_username)
-                
                 st.session_state.initial_report = report
                 st.session_state.connection_up = detect_connection(report)
                 st.session_state.last_check = datetime.now().isoformat()
@@ -250,16 +300,16 @@ if not st.session_state.setup_complete:
                         f"REPORT:\n{report}\n\n"
                         f"CONNECTION: {conn}\n\n"
                         f"CAPABILITIES:\n"
-                        f"- Connection status & troubleshooting (LOS, downtime, poor signal)\n"
-                        f"- Live traffic monitoring (60-second stream or sidebar live view)\n"
-                        f"- WiFi management (view/change SSID and password)\n"
-                        f"- Device scanning (list all connected devices)\n"
-                        f"- Account info (plan, speed, expiry, status)\n"
-                        f"- Plan upgrades (compare available plans)\n\n"
+                        f"- Connection status & troubleshooting\n"
+                        f"- Live traffic monitoring\n"
+                        f"- WiFi management\n"
+                        f"- Device scanning\n"
+                        f"- Account info\n"
+                        f"- Plan upgrades\n\n"
                         f"RULES:\n"
                         f"- ONU access only if connection UP.\n"
-                        f"- LOS/Offline: physical checks first, no remote access.\n"
-                        f"- Traffic keywords: system auto-starts 60s stream.\n"
+                        f"- LOS/Offline: physical checks first.\n"
+                        f"- Traffic keywords: system auto-starts stream.\n"
                         f"- Say 'One moment' for ONU operations.\n"
                         f"- Never show raw data. Be brief."
                     )
@@ -274,11 +324,11 @@ if not st.session_state.setup_complete:
                 st.warning("Enter a username")
 
 # -----------------------------------------------------------------------------
-# 11. Main App
+# 11. Main App (same as previous)
 # -----------------------------------------------------------------------------
 if st.session_state.setup_complete:
     
-    # STREAM MODE (Chat) - 1 call
+    # STREAM MODE
     if st.session_state.traffic_mode == "stream":
         if st.session_state.traffic_stream_data is None:
             with st.spinner("📡 Streaming traffic for 60 seconds..."):
@@ -338,7 +388,7 @@ if st.session_state.setup_complete:
                 st.rerun()
             st.stop()
     
-    # LIVE MODE (Sidebar)
+    # LIVE MODE
     if st.session_state.traffic_live_active:
         elapsed = time.time() - st.session_state.traffic_live_start
         
@@ -377,13 +427,12 @@ if st.session_state.setup_complete:
             time.sleep(2)
             st.rerun()
     
-    # CHAT DISPLAY
+    # CHAT
     for msg in st.session_state.messages:
         if msg["role"] != "system":
             with st.chat_message(msg["role"]):
                 st.markdown(msg["content"])
     
-    # CHAT INPUT
     if prompt := st.chat_input("Message..."):
         with st.chat_message("user"):
             st.markdown(prompt)
@@ -501,4 +550,4 @@ if st.session_state.setup_complete:
             st.rerun()
         
         st.divider()
-        st.caption("TRON v3.1")
+        st.caption("TRON v4.1")

@@ -1,4 +1,12 @@
-streamlit>=1.28.0
-openai>=1.0.0
-streamlit-js-eval>=0.1.0
-requests
+# Telegram Bot
+python-telegram-bot>=21.0
+
+# AI Agent
+openai>=1.14.0
+
+# Backend Communication
+requests>=2.31.0
+
+# Parsing / Data (used in minitron_client / tron_agent)
+python-dotenv>=1.0.0
+
