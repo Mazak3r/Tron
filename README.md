@@ -1,4 +1,4 @@
-# ⚡ TRON — AI Fiber Support Agent
+# TRON — AI Fiber Support Agent
 
 TRON is an AI-powered customer support agent for fiber optic ISPs. It connects to the **MINITRON NMS** (Network Management System) to retrieve real-time network data and uses **OpenAI GPT-4** to communicate naturally with customers.
 
@@ -7,6 +7,7 @@ TRON is available in two interfaces:
 2. **Telegram Bot** — For end-customers (self-service chat).
 
 ## How It Works
+
 ```
 Agent UI → OpenAI GPT-4 → Function Calls → MINITRON NMS
 ```
@@ -17,6 +18,7 @@ Agent UI → OpenAI GPT-4 → Function Calls → MINITRON NMS
 ```
 Telegram Customer → Auth (OTP/Bypass) → OpenAI GPT-4 → Function Calls → MINITRON NMS
 ```
+
 TRON receives a username, pulls a full diagnostic report from MINITRON, and caches everything in a single call. When customers ask questions, the AI decides which tools to use — scanning devices, checking traffic, managing WiFi — all through the MINITRON API.
 
 ## What It Can Do
@@ -33,6 +35,7 @@ TRON receives a username, pulls a full diagnostic report from MINITRON, and cach
 ## Architecture
 
 ### Streamlit (Agent Dashboard)
+
 ```mermaid
 flowchart TD
     subgraph Frontend ["User Interfaces"]
@@ -66,28 +69,22 @@ flowchart TD
 
 ### Telegram (Customer Bot)
 
-```text
-┌──────────────────────────────────────────────────┐
-│ Telegram App │
-│ (Customer Chat) │
-├──────────────────────────────────────────────────┤
-│ bot.py │
-│ (Telegram Handlers: /start, /help, /whoami) │
-├──────────────────────────────────────────────────┤
-│ auth.py │
-│ (OTP Authentication + 15-min Bypass) │
-├──────────────────────────────────────────────────┤
-│ tron_agent.py │
-│ (OpenAI GPT-4o + Tool Calling) │
-├──────────────────────────────────────────────────┤
-│ minitron_lookup.py │
-│ (Importable API Wrappers) │
-├──────────────────────────────────────────────────┤
-│ minitron_client.py │
-│ (HTTP API client for MINITRON NMS) │
-├──────────────────────────────────────────────────┤
-│ MINITRON NMS │
-└──────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    TG["Telegram App<br/>(Customer Chat)"]
+    Bot["bot.py<br/>(Telegram Handlers: /start, /help, /whoami, /logout)"]
+    Auth["auth.py<br/>(OTP Authentication + 15-min Bypass)"]
+    Agent["tron_agent.py<br/>(OpenAI GPT-4o + Tool Calling)"]
+    Lookup["minitron_lookup.py<br/>(Importable API Wrappers)"]
+    Client["minitron_client.py<br/>(HTTP API Client for MINITRON NMS)"]
+    NMS[("MINITRON NMS<br/>OLT Telemetry • RADIUS Billing • CPE Control")]
+
+    TG --> Bot
+    Bot --> Auth
+    Auth --> Agent
+    Agent --> Lookup
+    Lookup --> Client
+    Client <--> NMS
 ```
 
 ## The MINITRON Connection
@@ -213,8 +210,7 @@ streamlit run tron_app.py --server.port=8501 --server.address=0.0.0.0
 
 ```text
 
-
-telegram_tron/
+Tron/
 ├── bot.py                   # Telegram bot handlers (/start, /help, /whoami, /logout)
 ├── auth.py                  # OTP + Bypass + 15-min session management
 ├── tron_agent.py            # OpenAI GPT-4o + tool calling (AI brain)
