@@ -33,29 +33,34 @@ TRON receives a username, pulls a full diagnostic report from MINITRON, and cach
 ## Architecture
 
 ### Streamlit (Agent Dashboard)
-```text
-┌──────────────────────────────────────────────────┐
-│ Streamlit UI │
-│ (Customer Chat + Sidebar) │
-├──────────────────────────────────────────────────┤
-│ OpenAI GPT-4o │
-│ (Natural language understanding) │
-├──────────────────────────────────────────────────┤
-│ Function Calling Layer │
-│ refresh_report │ scan │ wifi │ change │ traffic │
-├──────────────────────────────────────────────────┤
-│ minitron_lookup.py │
-│ lookup() initial_report() onu_scan() │
-│ onu_wifi() onu_change_wifi() onu_traffic() │
-│ onu_traffic_stream() onu_extract() │
-├──────────────────────────────────────────────────┤
-│ minitron_client.py │
-│ (HTTP API client for MINITRON NMS) │
-├──────────────────────────────────────────────────┤
-│ MINITRON NMS │
-│ (Network Management System - the source of │
-│ all diagnostic, account, and device data) │
-└──────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    subgraph Frontend ["User Interfaces"]
+        direction LR
+        TG["Telegram Bot<br/>(bot.py / auth.py / otp_system.py)"]
+        ST["Streamlit Web App<br/>(tron_app.py)"]
+    end
+
+    LLM["OpenAI GPT-4o Engine<br/>(tron_agent.py — NLU & Intent Routing)"]
+
+    subgraph Tools ["Function Calling Layer"]
+        direction LR
+        T1["refresh_report"]
+        T2["scan / wifi / change"]
+        T3["traffic / stream"]
+    end
+
+    Lookup["Diagnostic Orchestrator (minitron_lookup.py)<br/>lookup() • initial_report() • onu_scan() • onu_wifi()<br/>onu_change_wifi() • onu_traffic() • onu_traffic_stream() • onu_extract()"]
+
+    Client["HTTP API Client (minitron_client.py)<br/>Authenticated REST Bridge"]
+
+    NMS[("MINITRON NMS<br/>OLT Telemetry • RADIUS Billing • CPE / ONT Control")]
+
+    TG & ST --> LLM
+    LLM --> Tools
+    Tools --> Lookup
+    Lookup --> Client
+    Client <--> NMS
 ```
 
 
