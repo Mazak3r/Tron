@@ -1,0 +1,17 @@
+services:
+  tron:
+    build: .
+    container_name: tron-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      # Mount runtime state files so they persist across restarts
+      - ./tron.json:/app/tron.json
+      - ./plans.json:/app/plans.json
+      - ./email.json:/app/email.json
+      - ./bot_token.txt:/app/bot_token.txt:ro
+      - ./openai_key.txt:/app/openai_key.txt:ro
+    # If your bot uses webhooks, expose the port:
+    # ports:
+    #   - "8000:8000"
